@@ -4,8 +4,11 @@
  *
  * The map is generated at the HperCore workspace root by
  * `scripts/gen_repo_map.py`, which also writes AGENT-START.md §2. Copying it
- * into `public/` means the boot file and this dashboard read the exact same
- * bytes — they cannot disagree.
+ * into `public/` keeps the boot file and this dashboard in step.
+ *
+ * This repo is PUBLIC, so only projects that are public on GitHub are written
+ * (see public-map.mjs). It asks the `gh` CLI, and if it can't find out it stops
+ * and changes nothing. `npm run dev` on your own machine still shows them all.
  *
  *   npm run sync:ecosystem          # regenerate at root, then copy
  *   npm run sync:ecosystem -- --copy-only
@@ -13,9 +16,10 @@
  * Root is resolved from HYPERCORE_ROOT, falling back to the standard path.
  */
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { repoSlug, toPublicMap } from './public-map.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const MC_ROOT = resolve(HERE, '..')
@@ -50,7 +54,7 @@ if (!copyOnly) {
   }
 }
 
-// 2. Copy into public/ so Vite serves it at /ecosystem-map.json.
+// 2. Write the public projects into public/, served at /ecosystem-map.json.
 if (!existsSync(SRC)) {
   console.error(`\n❌ ${SRC} not found.`)
   console.error('   Run at the HperCore root: python scripts/gen_repo_map.py --write')
@@ -58,7 +62,22 @@ if (!existsSync(SRC)) {
 }
 
 if (!existsSync(PUBLIC_DIR)) mkdirSync(PUBLIC_DIR, { recursive: true })
-copyFileSync(SRC, DEST)
+
+const run = (cmd, args) => {
+  const res = spawnSync(cmd, args, { encoding: 'utf-8', timeout: 60_000 })
+  return res.error || res.status !== 0 ? null : res.stdout.trim()
+}
+const LIMIT = 1000
+const listed = run('gh', ['repo', 'list', '--visibility', 'public', '--limit', String(LIMIT), '--json', 'nameWithOwner', '--jq', '.[].nameWithOwner'])
+if (!listed) {
+  console.error('\n❌ Could not ask GitHub which projects are public, so nothing was changed.')
+  console.error('   Check: gh auth status')
+  process.exit(1)
+}
+const publicSlugs = new Set(listed.split(/\r?\n/).map((s) => s.toLowerCase()))
+const { publicMap, leftOut } = toPublicMap(JSON.parse(readFileSync(SRC, 'utf-8')), publicSlugs, (r) =>
+  repoSlug(run('git', ['-C', join(ROOT, r.path ?? r.folder), 'remote', 'get-url', 'origin'])))
+writeFileSync(DEST, `${JSON.stringify(publicMap, null, 2)}\n`)
 
 // 3. Report what the operator just pulled in.
 try {
@@ -66,6 +85,7 @@ try {
   const tiers = map.repos.reduce((a, r) => ({ ...a, [r.tier]: (a[r.tier] ?? 0) + 1 }), {})
   console.log(`\n✅ Synced ${map.count} repos → public/ecosystem-map.json`)
   console.log(`   🟢 ${tiers.LIVE ?? 0} LIVE · 🔨 ${tiers.BUILDING ?? 0} BUILDING · 🅿️ ${tiers.PARKED ?? 0} PARKED · ❌ ${tiers.RETIRED ?? 0} RETIRED`)
+  console.log(`   🔒 ${leftOut.length} left out (not public)`)
   console.log(`   generated: ${map.generated}`)
 } catch {
   console.log('\n✅ Copied (could not parse for a summary — check the file).')

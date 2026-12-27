@@ -115,10 +115,10 @@ Because the Course project now holds student data *and* the ops spine, keep the 
 
 The "see all, know all" panel. Answers one question — **what needs me right now?**
 
-Reads `public/ecosystem-map.json`, generated at the HperCore root by `scripts/gen_repo_map.py` — the same file that generates `AGENT-START.md` §2. Boot file and dashboard read identical bytes, so they cannot disagree.
+Reads `public/ecosystem-map.json`, generated at the HperCore root by `scripts/gen_repo_map.py` — the same file that generates `AGENT-START.md` §2. This repo and the built site are public, so the sync writes **only projects that are public on GitHub** (it asks `gh`, and changes nothing if it can't find out). `npm run dev` on your own machine shows every project, straight from the workspace.
 
 ```bash
-npm run sync:ecosystem              # regenerate at root + copy into public/
+npm run sync:ecosystem              # regenerate at root + write the public projects into public/
 npm run sync:ecosystem -- --copy-only
 ```
 
