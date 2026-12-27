@@ -1,11 +1,32 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+
+// `npm run dev` only: show the full map from the HperCore workspace, private
+// projects included. Builds never see it: they ship public/ecosystem-map.json,
+// which holds public projects only. No workspace on this machine? Same file.
+const fullMapInDev = {
+  name: 'full-ecosystem-map-in-dev',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use('/ecosystem-map.json', async (_req, res, next) => {
+      try {
+        const map = await readFile(join(process.env.HYPERCORE_ROOT || 'H:\\HYPERFOCUSZONE\\HperCore', 'ecosystem-map.json'))
+        res.setHeader('Content-Type', 'application/json')
+        res.end(map)
+      } catch {
+        next()
+      }
+    })
+  },
+}
 
 // Mission Control — Vite config.
 // No `base: './'` (we deploy behind NGINX/PM2, not IPFS).
 // No web3 vendor chunk (no wagmi/rainbowkit in this app).
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), fullMapInDev],
   build: {
     rollupOptions: {
       output: {
